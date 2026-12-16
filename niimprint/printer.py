@@ -100,13 +100,17 @@ class PrinterClient:
         self._transport = transport
         self._packetbuf = bytearray()
 
-    def print_image(self, image: Image, density: int = 3):
+    def print_image(self, image: Image, density: int = 3, model: str = "b21"):
         self.set_label_density(density)
         self.set_label_type(1)
         self.start_print()
         # self.allow_print_clear()  # Something unsupported in protocol decoding (B21)
         self.start_page_print()
-        self.set_dimension(image.height, image.width)
+        if model == "b21s":
+            # Without the number of copies, B21S may feed a blank label
+            self.set_dimension(image.height, image.width, copies=1)
+        else:
+            self.set_dimension(image.height, image.width)
         # self.set_quantity(1)  # Same thing (B21)
         for pkt in self._encode_image(image):
             self._send(pkt)
@@ -288,10 +292,11 @@ class PrinterClient:
         packet = self._transceive(RequestCodeEnum.ALLOW_PRINT_CLEAR, b"\x01", 16)
         return bool(packet.data[0])
 
-    def set_dimension(self, w, h):
-        packet = self._transceive(
-            RequestCodeEnum.SET_DIMENSION, struct.pack(">HH", w, h)
-        )
+    def set_dimension(self, w, h, copies=None):
+        data = struct.pack(">HH", w, h)
+        if copies is not None:
+            data += struct.pack(">H", copies)
+        packet = self._transceive(RequestCodeEnum.SET_DIMENSION, data)
         return bool(packet.data[0])
 
     def set_quantity(self, n):
